@@ -1,0 +1,180 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Annotation</title>
+    <link rel="stylesheet" href="{% static 'css/index.css' %}" />
+    <link rel="stylesheet" href="{% static 'css/common.css' %}" />
+    <style>
+      /*pop-up de connexion */
+      .login-modal {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0, 0, 0, 0.7);
+        z-index: 10000;
+        align-items: center;
+        justify-content: center;
+      }
+      
+      .modal-content {
+        background-color: white;
+        padding: 2rem;
+        border-radius: 10px;
+        width: 90%;
+        max-width: 500px;
+        text-align: center;
+      }
+      
+      .modal-actions {
+        margin-top: 1.5rem;
+        display: flex;
+        justify-content: center;
+        gap: 1rem;
+      }
+      
+      .blur-content {
+        filter: blur(5px);
+        pointer-events: none;
+        user-select: none;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Navigation -->
+    <nav class="navbar">
+      <div class="nav-container">
+        <div class="nav-logo">
+          <h2>MedAnnote</h2>
+        </div>
+        <ul class="nav-menu">
+          <li class="nav-item">
+            <a href="{% url 'index' %}" class="nav-link active">Accueil</a>
+          </li>
+          <li class="nav-item">
+            <a href="{% url 'upload' %}" class="nav-link">Téléversement</a>
+          </li>
+          <li class="nav-item">
+            <a href="{% url 'historique' %}" class="nav-link">Historique</a>
+          </li>
+        </ul>
+        <div class="hamburger">
+          <span class="bar"></span>
+          <span class="bar"></span>
+          <span class="bar"></span>
+        </div>
+      </div>
+    </nav>
+
+    {% if user.is_authenticated %}
+    <!-- Contenu principal SEULEMENT pour utilisateurs connectés -->
+    <div id="main-content">
+      <!-- Hero Section -->
+      <section class="hero">
+        <div class="hero-container">
+          <div class="hero-content">
+            <h1 class="hero-title">
+              Annotation Automatique de Données Médicales
+            </h1>
+            <p class="hero-subtitle">
+              Analysez et annotez rapidement vos images médicales
+            </p>
+            <a href="{% url "upload" %}" class="btn btn-primary hero-btn"
+            >Commencer l'analyse</a
+            >
+          </div>
+          <div class="hero-image">
+            <div class="medical-icon">
+              <img src="{% static 'assets/logo1.png' %}" alt="MedAnnote Logo" width="280" height="280">
+            </div>
+          </div>
+        </div>
+      </section>
+      
+      <p class="section-title">connecté sous {{ user.username}} <a href= "{% url 'account:logout' %}" class="btn btn-primary" >Se deconnecter </a> </p>
+
+      {% for message in messages %}
+        <div class="alert alert-danger" role="alert">
+          <p class="hero-subtitle">{{ message }}</p>
+        </div>
+      {% endfor %}
+      
+      <!-- Quick Actions Section -->
+      <section class="quick-actions">
+        <div class="container">
+          <h2 class="section-title">Actions Rapides</h2>
+          <div class="actions-grid">
+            <a href="{% url 'upload' %}" class="action-card">
+              <div class="action-icon">📁</div>
+              <h3>Nouvelle Analyse</h3>
+              <p>Uploadez et analysez vos fichiers médicaux</p>
+            </a>
+            
+            <a href="{% url 'historique' %}" class="action-card">
+              <div class="action-icon">📊</div>
+              <h3>Historique</h3>
+              <p>Consultez vos analyses précédentes</p>
+            </a>
+            
+            <a href="{% url 'data_viewer' %}" class="action-card">
+              <div class="action-icon">🔍</div>
+              <h3>Visualiseur</h3>
+              <p>Visualisez et analysez vos données</p>
+            </a>
+          </div>
+        </div>
+      </section>
+    </div>
+    {% endif %}
+
+    <!-- Pop-up de connexion -->
+    <div id="loginModal" class="login-modal" style="display: {% if not user.is_authenticated %}block{% else %}none{% endif %};">
+      <div class="modal-content">
+        <h2>Connexion Requise</h2>
+        <p>Vous devez vous connecter pour accéder à cette plateforme.</p>
+        <div class="modal-actions">
+          <a href="{% url 'account:login' %}" class="btn btn-primary">Se connecter</a>
+          <a href="{% url 'account:register' %}" class="btn btn-secondary">Créer un compte</a>
+        </div>
+      </div>
+    </div>
+
+    <script src="{% static 'js/common.js' %}"></script>
+    <script src="{% static 'js/index.js' %}"></script>
+    
+    <script>
+      // Bloquer l'accès si non authentifié
+      document.addEventListener('DOMContentLoaded', function() {
+        const isAuthenticated = {% if user.is_authenticated %}true{% else %}false{% endif %};
+        const loginModal = document.getElementById('loginModal');
+        const mainContent = document.getElementById('main-content');
+        
+        if (!isAuthenticated) {
+          // Afficher le pop-up
+          loginModal.style.display = 'flex';
+          
+          // Bloquer l'interaction avec le contenu
+          if (mainContent) {
+            mainContent.classList.add('blur-content');
+          }
+          
+          // Empêcher la navigation
+          document.querySelectorAll('a').forEach(link => {
+            if (!link.href.includes('/account/')) {
+              link.addEventListener('click', function(e) {
+                e.preventDefault();
+                loginModal.style.display = 'flex';
+              });
+            }
+          });
+        }
+      });
+    </script>
+  </body>
+</html>

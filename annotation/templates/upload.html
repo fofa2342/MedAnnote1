@@ -1,0 +1,897 @@
+{% load static %}
+
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MedAnnote - Téléversement</title>
+    <link rel="stylesheet" href="{% static 'css/upload.css' %}" />
+    <link rel="stylesheet" href="{% static 'css/common.css' %}" />
+
+    <style>
+      /* Styles existants... */
+      :root {
+          --primary-green: #2a9d8f;
+          --secondary-color: #4ecdc4;
+          --border-radius: 8px;
+          --light-gray: #f9f9f9;
+          --dark-text: #333;
+      }
+
+      /* Nouveaux styles pour la modale d'anonymisation */
+      .metadata-modal {
+        display: none;
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0, 0, 0, 0.7);
+        z-index: 10000;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .metadata-modal-content {
+        background-color: white;
+        padding: 2rem;
+        border-radius: 10px;
+        width: 90%;
+        max-width: 900px;
+        max-height: 80vh;
+        overflow-y: auto;
+      }
+
+      .metadata-section {
+        margin-bottom: 1.5rem;
+      }
+
+      .metadata-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+        gap: 0.5rem;
+        margin-top: 1rem;
+      }
+
+      .metadata-item {
+        display: flex;
+        align-items: center;
+        padding: 0.5rem;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+        background-color: #f9f9f9;
+        font-size: 0.85rem;
+      }
+
+      .metadata-item.protected {
+        background-color: #fff3cd;
+        border-color: #ffeaa7;
+        cursor: not-allowed;
+      }
+
+      .metadata-item input[type="checkbox"] {
+        margin-right: 0.5rem;
+        flex-shrink: 0;
+      }
+
+      .metadata-item label {
+        cursor: pointer;
+        flex-grow: 1;
+      }
+
+      .metadata-item.protected label {
+        cursor: not-allowed;
+        color: #666;
+      }
+
+      .tag-identifier {
+        font-family: monospace;
+        font-size: 0.7rem;
+        color: #666;
+        margin-left: 0.5rem;
+        flex-shrink: 0;
+      }
+
+      .modal-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 1rem;
+        margin-top: 1.5rem;
+        position: sticky;
+        bottom: 0;
+        background: white;
+        padding: 1rem 0;
+        border-top: 1px solid #eee;
+      }
+
+      .select-all-section {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 1rem;
+        padding-bottom: 1rem;
+        border-bottom: 1px solid #eee;
+      }
+
+      .anonymization-options {
+        margin-bottom: 1.5rem;
+        text-align: center;
+      }
+
+      .btn-outline {
+        background: transparent;
+        border: 2px solid var(--primary-green);
+        color: var(--primary-green);
+        padding: 0.75rem 1.5rem;
+        border-radius: var(--border-radius);
+        cursor: pointer;
+        transition: all 0.3s ease;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.9rem;
+      }
+
+      .btn-outline:hover {
+        background: var(--primary-green);
+        color: white;
+      }
+      
+      /* Style du bouton de prévisualisation amélioré */
+      .file-preview-btn {
+        background-color: var(--light-gray);
+        color: var(--primary-green);
+        border: 1px solid #ddd;
+        border-radius: 50%; /* Cercle parfait */
+        width: 32px;
+        height: 32px;
+        cursor: pointer;
+        font-size: 1rem;
+        margin-left: auto;
+        margin-right: 0.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s ease-in-out;
+      }
+
+      .file-preview-btn:hover {
+        background-color: var(--primary-green);
+        color: white;
+        border-color: var(--primary-green);
+        transform: scale(1.1);
+      }
+      
+      .metadata-value {
+        font-size: 0.75rem;
+        color: #666;
+        margin-top: 0.25rem;
+        word-break: break-all;
+      }
+
+      .protected-badge {
+        background: #856404;
+        color: white;
+        padding: 0.2rem 0.4rem;
+        border-radius: 3px;
+        font-size: 0.7rem;
+        margin-left: 0.5rem;
+      }
+
+      /* Styles améliorés pour la modale de prévisualisation DICOM */
+      .dicom-preview-modal {
+          display: none;
+          position: fixed;
+          top: 0;
+          left: 0;
+          width: 100vw;
+          height: 100vh;
+          background: rgba(0, 0, 0, 0.8);
+          align-items: center;
+          justify-content: center;
+          z-index: 20000;
+          backdrop-filter: blur(5px);
+      }
+
+      .dicom-preview-content {
+          background: #fff;
+          border-radius: var(--border-radius);
+          padding: 20px;
+          position: relative;
+          max-width: 90vw;
+          max-height: 90vh;
+          display: flex;
+          flex-direction: column;
+          align-items: center; /* Centrer horizontalement */
+          box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+      }
+
+      .close-dicom-preview-btn {
+          position: absolute;
+          top: 10px;
+          right: 15px;
+          font-size: 2.5rem;
+          font-weight: 300;
+          background: none;
+          border: none;
+          cursor: pointer;
+          color: #888;
+          line-height: 1;
+          transition: color 0.2s ease;
+      }
+
+      .close-dicom-preview-btn:hover {
+          color: var(--dark-text);
+      }
+
+      .dicom-image-container {
+          width: 512px;
+          height: 512px;
+          background: #000;
+          display: flex; /* Utiliser flexbox pour le centrage */
+          align-items: center; /* Centrer verticalement */
+          justify-content: center; /* Centrer horizontalement */
+          margin: 0 auto; /* Centrer le conteneur lui-même */
+          border-radius: 4px;
+          overflow: hidden; /* Empêcher le débordement */
+      }
+
+      /* Pour les écrans plus petits, rendre l'image responsive */
+      @media (max-width: 600px) {
+          .dicom-image-container {
+              width: 100%;
+              max-width: 400px;
+              height: 400px;
+          }
+      }
+
+      @media (max-width: 400px) {
+          .dicom-image-container {
+              width: 100%;
+              max-width: 300px;
+              height: 300px;
+          }
+      }
+
+      .dicom-info-panel {
+          margin-top: 15px;
+          padding-top: 15px;
+          border-top: 1px solid #eee;
+          color: var(--dark-text);
+          font-size: 0.95rem;
+          text-align: left;
+          width: 100%; /* Prendre toute la largeur */
+          max-width: 512px; /* Limiter la largeur comme l'image */
+      }
+
+      .content-blocked {
+        padding: 2rem 0;
+        text-align: center;
+        background-color: var(--light-gray);
+      }
+
+      .content-blocked h2 {
+        margin-bottom: 1rem;
+        color: var(--dark-text);
+      }
+
+      .content-blocked p {
+        margin-bottom: 2rem;
+        color: #666;
+      }
+
+      .auth-links {
+        display: flex;
+        gap: 1rem;
+        justify-content: center;
+      }
+
+      .auth-links .btn {
+        padding: 0.75rem 2rem;
+        text-decoration: none;
+        border-radius: var(--border-radius);
+        transition: all 0.3s ease;
+      }
+
+      .auth-links .btn-primary {
+        background-color: var(--primary-green);
+        color: white;
+      }
+
+      .auth-links .btn-secondary {
+        background-color: transparent;
+        color: var(--primary-green);
+        border: 2px solid var(--primary-green);
+      }
+
+      .auth-links .btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+      }
+
+      /* Progress bar processing animation */
+      .progress-fill.processing-animation {
+        background: linear-gradient(90deg, 
+          var(--primary-green) 0%, 
+          var(--secondary-color) 50%, 
+          var(--primary-green) 100%);
+        background-size: 200% 100%;
+        animation: shimmer 2s infinite;
+      }
+
+      @keyframes shimmer {
+        0% {
+          background-position: -200% 0;
+        }
+        100% {
+          background-position: 200% 0;
+        }
+      }
+
+      /* Add a subtle pulse to the progress container during processing */
+      .progress-container.server-processing {
+        animation: pulse 2s infinite;
+      }
+
+      @keyframes pulse {
+        0% {
+          transform: scale(1);
+          box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        50% {
+          transform: scale(1.02);
+          box-shadow: 0 4px 8px rgba(0,0,0,0.15);
+        }
+        100% {
+          transform: scale(1);
+          box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <nav class="navbar">
+      <div class="nav-container">
+        <div class="nav-logo">
+          <h2>MedAnnote</h2>
+        </div>
+        <ul class="nav-menu">
+          <li class="nav-item">
+            <a href="{% url 'index' %}" class="nav-link">Accueil</a>
+          </li>
+          <li class="nav-item">
+            <a href="{% url 'upload' %}" class="nav-link active">Téléversement</a>
+          </li>
+          <li class="nav-item">
+            <a href="{% url 'historique' %}" class="nav-link">Historique</a>
+          </li>
+        </ul>
+        <div class="hamburger">
+          <span class="bar"></span>
+          <span class="bar"></span>
+          <span class="bar"></span>
+        </div>
+      </div>
+    </nav>
+
+    {% if user.is_authenticated %}
+    {% csrf_token %}
+    <section class="upload-header">
+      <div class="container">
+        <h1 class="page-title">Téléversement de Fichiers Médicaux</h1>
+        <p class="page-subtitle">
+          Sélectionnez le type de traitement et vos fichiers pour une analyse
+          automatique
+        </p>
+      </div>
+    </section>
+
+    <section class="upload-section">
+      <div class="container">
+        <div class="upload-container">
+          <div class="upload-type-selector">
+            <button
+              class="btn-type active"
+              data-type="image"
+              data-endpoint="/process/image"
+            >
+              <svg class="type-icon" viewBox="0 0 24 24" fill="none">
+                <rect
+                  x="3"
+                  y="3"
+                  width="18"
+                  height="18"
+                  rx="2"
+                  ry="2"
+                  stroke="currentColor"
+                  stroke-width="2"
+                />
+                <circle
+                  cx="8.5"
+                  cy="8.5"
+                  r="1.5"
+                  stroke="currentColor"
+                  stroke-width="2"
+                />
+                <polyline
+                  points="21,15 16,10 5,21"
+                  stroke="currentColor"
+                  stroke-width="2"
+                />
+              </svg>
+              <span class="type-label">Images Médicales</span>
+              <span class="type-description">DICOM</span>
+            </button>
+
+            <button
+              class="btn-type"
+              data-type="signal"
+              data-endpoint="/process/signal"
+            >
+              <svg class="type-icon" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M3 12h4l3-9 4 18 3-9h4"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  fill="none"
+                />
+              </svg>
+              <span class="type-label">Signaux</span>
+              <span class="type-description">ECG/EEG</span>
+            </button>
+
+            <button
+              class="btn-type"
+              data-type="text"
+              data-endpoint="/process/text"
+            >
+              <svg class="type-icon" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
+                  stroke="currentColor"
+                  stroke-width="2"
+                />
+                <polyline
+                  points="14,2 14,8 20,8"
+                  stroke="currentColor"
+                  stroke-width="2"
+                />
+                <line
+                  x1="16"
+                  y1="13"
+                  x2="8"
+                  y2="13"
+                  stroke="currentColor"
+                  stroke-width="2"
+                />
+                <line
+                  x1="16"
+                  y1="17"
+                  x2="8"
+                  y2="17"
+                  stroke="currentColor"
+                  stroke-width="2"
+                />
+              </svg>
+              <span class="type-label">Fichiers Text</span>
+              <span class="type-description">CSV/DOCX/JSON</span>
+            </button>
+
+            <button
+              class="btn-type"
+              data-type="batch"
+              data-endpoint="/batch/process"
+            >
+              <svg class="type-icon" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M16 22h2a2 2 0 0 0 2-2V7.5L14.5 2H6a2 2 0 0 0-2 2v3"
+                  stroke="currentColor"
+                  stroke-width="2"
+                />
+                <polyline
+                  points="14,2 14,8 20,8"
+                  stroke="currentColor"
+                  stroke-width="2"
+                />
+                <path
+                  d="M10 20v-1a2 2 0 0 1 2-2h2"
+                  stroke="currentColor"
+                  stroke-width="2"
+                />
+                <path
+                  d="M18 18h-8a2 2 0 0 0-2 2v1"
+                  stroke="currentColor"
+                  stroke-width="2"
+                />
+              </svg>
+              <span class="type-label">Lot de Données</span>
+              <span class="type-description">ZIP</span>
+            </button>
+          </div>
+
+          <div class="current-type-indicator">
+            <div class="current-type-title">Type de traitement sélectionné</div>
+            <div class="current-type-description" id="typeDescription">
+              Prétraiter une image médicale (DICOM)
+            </div>
+          </div>
+
+          <div class="upload-restrictions">
+            <div class="restriction-title">Restriction importante</div>
+            <div class="restriction-text">
+              Vous ne pouvez téléverser que des fichiers du
+              <strong>même type</strong> à la fois. Pour changer de type,
+              utilisez le bouton "Effacer" pour supprimer les fichiers actuels.
+            </div>
+          </div>
+
+          <div class="anonymization-options" id="anonymizationOptions" style="display: none;">
+            <button class="btn btn-outline" id="configureMetadataBtn">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <path d="M12 11l-4 4 1.5 1.5L12 14l2.5 2.5L16 15l-4-4z"/>
+              </svg>
+              Configurer l'anonymisation des métadonnées DICOM
+            </button>
+          </div>
+
+          <div class="upload-zone" id="uploadZone">
+            <div class="upload-content">
+              <div class="upload-icon" id="uploadIcon">
+                <svg
+                  width="64"
+                  height="64"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"
+                    stroke="#16a085"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <polyline
+                    points="17,8 12,3 7,8"
+                    stroke="#16a085"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                  <line
+                    x1="12"
+                    y1="3"
+                    x2="12"
+                    y2="15"
+                    stroke="#16a085"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                  />
+                </svg>
+              </div>
+              <h3 class="upload-title" id="uploadTitle">
+                Glissez-déposez vos fichiers DICOM ici
+              </h3>
+              <p class="upload-description">
+                ou <span class="upload-link">cliquez pour sélectionner</span>
+              </p>
+              <div class="upload-formats" id="uploadFormats">
+                <span class="format-tag">DICOM</span>
+              </div>
+            </div>
+            <input
+              type="file"
+              id="fileInput"
+              accept=".dcm"
+              multiple
+              hidden
+            />
+          </div>
+
+          <div class="metadata-modal" id="metadataModal">
+            <div class="metadata-modal-content">
+              <h2>Anonymisation des Métadonnées DICOM</h2>
+              <p>Sélectionnez les métadonnées que vous souhaitez supprimer. Les métadonnées protégées (en jaune) sont essentielles et ne peuvent pas être supprimées.</p>
+              
+              <div class="select-all-section">
+                <div>
+                  <input type="checkbox" id="selectAllRemovable">
+                  <label for="selectAllRemovable">Sélectionner toutes les métadonnées non protégées</label>
+                </div>
+                <span id="selectedCount">0 métadonnées sélectionnées</span>
+              </div>
+
+              <div id="metadataContent">
+                </div>
+
+              <div class="modal-actions">
+                <button class="btn btn-secondary" id="cancelMetadataBtn">Annuler</button>
+                <button class="btn btn-primary" id="saveMetadataBtn">Enregistrer la sélection</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="dicomPreviewModal" class="dicom-preview-modal">
+            <div class="dicom-preview-content">
+              <button id="closeDicomPreview" class="close-dicom-preview-btn">&times;</button>
+              <div id="dicomImageContainer" class="dicom-image-container"></div>
+              <div id="dicomInfo" class="dicom-info-panel"></div>
+            </div>
+          </div>
+          
+          <div class="files-preview" id="filesPreview" style="display: none">
+            <div class="preview-header">
+              <h3>Fichiers sélectionnés (<span id="fileCount">0</span>)</h3>
+              <button
+                class="btn-close"
+                id="clearFiles"
+                title="Effacer tous les fichiers"
+              >
+                &times;
+              </button>
+            </div>
+            <div class="files-list" id="filesList">
+              </div>
+          </div>
+
+          <div
+            class="progress-container"
+            id="progressContainer"
+            style="display: none"
+          >
+            <div class="progress-header">
+              <span class="progress-label">Téléversement en cours...</span>
+              <span class="progress-percentage" id="progressPercentage">0%</span>
+            </div>
+            <div class="progress-bar">
+              <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div class="progress-status" id="progressStatus">
+              Préparation des fichiers...
+            </div>
+          </div>
+
+          <div class="upload-actions">
+            <button class="btn btn-primary btn-upload" id="uploadBtn" disabled>
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                >
+                <path
+                  d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <polyline
+                  points="7,10 12,15 17,10"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+                <line
+                  x1="12"
+                  y1="15"
+                  x2="12"
+                  y2="3"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <span id="uploadBtnText">Analyser les fichiers</span>
+            </button>
+            <button
+              class="btn btn-secondary"
+              id="cancelBtn"
+              style="display: none"
+            >
+              Annuler
+            </button>
+          </div>
+        </div>
+
+        <div class="instructions">
+          <h3>Instructions</h3>
+          <div class="instruction-grid">
+            <div class="instruction-item">
+              <div class="instruction-icon">
+                <svg
+                  width="32"
+                  height="32"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <rect
+                    x="3"
+                    y="3"
+                    width="18"
+                    height="18"
+                    rx="2"
+                    ry="2"
+                    stroke="#16a085"
+                    stroke-width="2"
+                    fill="none"
+                  />
+                  <circle
+                    cx="8.5"
+                    cy="8.5"
+                    r="1.5"
+                    stroke="#16a085"
+                    stroke-width="2"
+                    fill="none"
+                  />
+                  <polyline
+                    points="21,15 16,10 5,21"
+                    stroke="#16a085"
+                    stroke-width="2"
+                    fill="none"
+                  />
+                </svg>
+              </div>
+              <div class="instruction-content">
+                <h4>Types de fichiers</h4>
+                <p id="instructionFormats">
+                  Prétraiter une image médicale (DICOM)
+                </p>
+              </div>
+            </div>
+            <div class="instruction-item">
+              <div class="instruction-icon">
+                <svg
+                  width="32"
+                  height="32"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
+                    stroke="#16a085"
+                    stroke-width="2"
+                    fill="none"
+                  />
+                  <polyline
+                    points="14,2 14,8 20,8"
+                    stroke="#16a085"
+                    stroke-width="2"
+                    fill="none"
+                  />
+                  <line
+                    x1="16"
+                    y1="13"
+                    x2="8"
+                    y2="13"
+                    stroke="#16a085"
+                    stroke-width="2"
+                  />
+                  <line
+                    x1="16"
+                    y1="17"
+                    x2="8"
+                    y2="17"
+                    stroke="#16a085"
+                    stroke-width="2"
+                  />
+                </svg>
+              </div>
+              <div class="instruction-content">
+                <h4>Formats supportés</h4>
+                <p>DICOM, CSV, XLSX, DOCX, TXT, ZIP</p>
+              </div>
+            </div>
+            <div class="instruction-item">
+              <div class="instruction-icon">
+                <svg
+                  width="32"
+                  height="32"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M20 12V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h8"
+                    stroke="#16a085"
+                    stroke-width="2"
+                    fill="none"
+                  />
+                  <path
+                    d="M18 18h4v4h-4z"
+                    stroke="#16a085"
+                    stroke-width="2"
+                    fill="none"
+                  />
+                  <path
+                    d="M12 12l-4 4h10v-4h-6z"
+                    stroke="#16a085"
+                    stroke-width="2"
+                    fill="none"
+                  />
+                </svg>
+              </div>
+              <div class="instruction-content">
+                <h4>Analyse</h4>
+                <p>
+                  Les fichiers sont analysés pour détecter les anomalies et
+                  extraire les métadonnées.
+                </p>
+              </div>
+            </div>
+            <div class="instruction-item">
+              <div class="instruction-icon">
+                <svg
+                  width="32"
+                  height="32"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                >
+                  <path
+                    d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"
+                    stroke="#16a085"
+                    stroke-width="2"
+                    fill="none"
+                  />
+                  <path
+                    d="M12 11l-4 4 1.5 1.5L12 14l2.5 2.5L16 15l-4-4z"
+                    stroke="#16a085"
+                    stroke-width="2"
+                    fill="none"
+                  />
+                </svg>
+              </div>
+              <div class="instruction-content">
+                <h4>Sécurité</h4>
+                <p>
+                  Vos données sont protégées et ne sont pas partagées avec des
+                  tiers.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    {% else %}
+    <!-- Content for non-authenticated users -->
+    <section class="content-blocked">
+      <div class="container">
+        <h2>Accès non autorisé</h2>
+        <p>Vous devez être connecté pour accéder à cette fonctionnalité.</p>
+        <div class="auth-links">
+          <a href="{% url 'account:login' %}" class="btn btn-primary">Se connecter</a>
+          <a href="{% url 'account:register' %}" class="btn btn-secondary">S'inscrire</a>
+        </div>
+      </div>
+    </section>
+    {% endif %}
+
+    <footer class="footer">
+      <div class="container">
+        <p>&copy; 2024 MedAnnote. Tous droits réservés.</p>
+      </div>
+    </footer>
+
+    <!-- Scripts - Only load for authenticated users -->
+    {% if user.is_authenticated %}
+    <script src="https://unpkg.com/cornerstone-core@2.6.1/dist/cornerstone.min.js"></script>
+    <script src="https://unpkg.com/dicom-parser@1.8.21/dist/dicomParser.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
+    <script src="https://unpkg.com/cornerstone-math@0.1.6/dist/cornerstoneMath.min.js"></script>
+    <script src="https://unpkg.com/cornerstone-tools@6.0.4/dist/cornerstoneTools.min.js"></script>
+    <script src="https://unpkg.com/cornerstone-wado-image-loader@4.13.2/dist/cornerstoneWADOImageLoader.bundle.min.js"></script>
+    <script src="{% static 'js/upload.js' %}"></script>
+    {% endif %}
+    
+    <script src="{% static 'js/common.js' %}"></script>
+  </body>
+</html>

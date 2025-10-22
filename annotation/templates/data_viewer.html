@@ -1,0 +1,258 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <title>Visualisation des Données - MedAnnote</title>
+    <link rel="stylesheet" href="{% static 'css/data_viewer.css' %}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/cornerstone-core@2.6.0/dist/cornerstone.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/cornerstone-web-image-loader@2.1.0/dist/cornerstoneWebImageLoader.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/dicom-parser@1.8.28/dist/dicomParser.min.js"></script>
+    <script>
+        // Inject API URL from Django settings
+        window.FASTAPI_URL = '{{ FASTAPI_URL|default:"http://localhost:8000" }}';
+    </script>
+    <script src="{% static 'js/api_config.js' %}"></script>
+</head>
+<body>
+    <div class="viewer-container">
+        <!-- Header -->
+        <header class="viewer-header">
+            <div class="header-content">
+                <h1 class="viewer-title">Visualisation des Données Médicales</h1>
+                <div class="header-actions">
+                    <button class="btn btn-secondary" onclick="toggleFullscreen()">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        Plein écran
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="viewer-main">
+            <!-- Sidebar -->
+            <aside class="viewer-sidebar">
+                <div class="sidebar-section">
+                    <h3>Informations du Fichier</h3>
+                    <div class="file-info">
+                        <div class="info-item">
+                            <span class="label">Nom:</span>
+                            <span class="value" id="fileName">{{ file_name }}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">Type:</span>
+                            <span class="value" id="fileType">{{ file_type }}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">Taille:</span>
+                            <span class="value" id="fileSize">{{ file_size }}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">Date:</span>
+                            <span class="value" id="fileDate">{{ file_date }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="sidebar-section">
+                    <h3>Métadonnées DICOM</h3>
+                    <div class="metadata-info" id="dicomMetadata">
+                        <div class="info-item">
+                            <span class="label">Modalité:</span>
+                            <span class="value" id="modality">{{ modality }}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">Partie du corps:</span>
+                            <span class="value" id="bodyPart">{{ body_part }}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">Description étude:</span>
+                            <span class="value" id="studyDescription">{{ study_description }}</span>
+                        </div>
+                        <div class="info-item">
+                            <span class="label">Description série:</span>
+                            <span class="value" id="seriesDescription">{{ series_description }}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="sidebar-section">
+                    <h3>Contrôles</h3>
+                    <div class="controls">
+                        <button class="btn btn-outline" onclick="resetView()">Réinitialiser</button>
+                        <button class="btn btn-outline" onclick="toggleAnnotations()">Annotations</button>
+                    </div>
+                </div>
+            </aside>
+
+            <!-- Upload Area -->
+            <div class="upload-section" id="uploadSection">
+                <div class="upload-zone" id="uploadZone">
+                    <div class="upload-content">
+                        <div class="upload-icon">📁</div>
+                        <h3>Uploadez vos fichiers médicaux</h3>
+                        <p>Glissez-déposez vos fichiers ici ou cliquez pour sélectionner</p>
+                        <div class="upload-formats">
+                            <span class="format-tag">DICOM</span>
+                            <span class="format-tag">ECG</span>
+                            <span class="format-tag">EEG</span>
+                            <span class="format-tag">TXT</span>
+                            <span class="format-tag">CSV</span>
+                        </div>
+                        <input type="file" id="fileInput" multiple accept=".dcm,.dicom,.hea,.dat,.qrs,.edf,.eeg,.txt,.csv,.json" style="display: none;">
+                        <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">
+                            Sélectionner des fichiers
+                        </button>
+                        {% csrf_token %}
+                    </div>
+                </div>
+            </div>
+
+            <!-- Viewer Area -->
+            <div class="viewer-area" id="viewerArea" style="display: none;">
+                <!-- DICOM Image Viewer -->
+                <div class="viewer-section" id="dicomViewer" style="display: none;">
+                    <div class="viewer-toolbar">
+                        <div class="toolbar-group">
+                            <button class="btn btn-sm" onclick="zoomIn()">+</button>
+                            <button class="btn btn-sm" onclick="zoomOut()">-</button>
+                            <button class="btn btn-sm" onclick="resetZoom()">1:1</button>
+                        </div>
+                        <div class="toolbar-group">
+                            <button class="btn btn-sm" onclick="rotateLeft()">↺</button>
+                            <button class="btn btn-sm" onclick="rotateRight()">↻</button>
+                        </div>
+                        <div class="toolbar-group">
+                            <button class="btn btn-sm" onclick="adjustBrightness(-10)">-</button>
+                            <span>Luminosité</span>
+                            <button class="btn btn-sm" onclick="adjustBrightness(10)">+</button>
+                        </div>
+                        <div class="toolbar-group">
+                            <button class="btn btn-sm" onclick="adjustContrast(-10)">-</button>
+                            <span>Contraste</span>
+                            <button class="btn btn-sm" onclick="adjustContrast(10)">+</button>
+                        </div>
+                        <div class="toolbar-group">
+                            <button class="btn btn-sm" onclick="toggleMultiView()">📱 Vue Multi</button>
+                            <button class="btn btn-sm" onclick="addToComparison()">➕ Comparer</button>
+                        </div>
+                    </div>
+                    
+                    <!-- Single Image View -->
+                    <div class="image-container" id="singleImageView">
+                        <div id="dicomContainer" class="dicom-container"></div>
+                    </div>
+                    
+                    <!-- Multi Image View -->
+                    <div class="multi-image-container" id="multiImageView" style="display: none;">
+                        <div class="multi-image-controls">
+                            <button class="btn btn-sm" onclick="document.getElementById('fileInput').click()">📁 Charger Nouvelle Image</button>
+                            <button class="btn btn-sm" onclick="addImageToView()">➕ Ajouter à la Grille</button>
+                            <button class="btn btn-sm" onclick="clearMultiView()">🗑️ Effacer Tout</button>
+                            <button class="btn btn-sm" onclick="syncViews(event)">🔄 Synchroniser</button>
+                        </div>
+                        <div class="multi-image-grid" id="multiImageGrid">
+                            <!-- Images will be added dynamically -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Signal Viewer -->
+                <div class="viewer-section" id="signalViewer" style="display: none;">
+                    <!-- Signal Toolbar -->
+                    <div class="viewer-toolbar">
+                        <div class="toolbar-group">
+                            <button class="btn btn-primary" onclick="toggleMultiSignal()">📊 Vue Multi</button>
+                            <button class="btn btn-secondary" onclick="addToComparison()">➕ Comparer</button>
+                        </div>
+                    </div>
+
+                    <!-- Single Signal View -->
+                    <div id="singleSignalView">
+                        <div class="signal-controls">
+                            <div class="control-group">
+                                <label>Vitesse de défilement:</label>
+                                <input type="range" id="scrollSpeed" min="1" max="10" value="5" onchange="updateScrollSpeed()">
+                            </div>
+                            <div class="control-group">
+                                <label>Amplitude:</label>
+                                <input type="range" id="amplitude" min="0.1" max="5" step="0.1" value="1" onchange="updateAmplitude()">
+                            </div>
+                            <div class="control-group">
+                                <button class="btn btn-sm" onclick="playPause()">▶️ Pause</button>
+                                <button class="btn btn-sm" onclick="resetSignal()">Reset</button>
+                            </div>
+                        </div>
+                        <div class="signal-container">
+                            <canvas id="signalCanvas" width="800" height="400"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Multi Signal View -->
+                    <div class="multi-signal-container" id="multiSignalView" style="display: none;">
+                        <div class="multi-signal-controls">
+                            <button class="btn btn-sm" onclick="document.getElementById('fileInput').click()">📁 Charger Nouveau Signal</button>
+                            <button class="btn btn-sm" onclick="addSignalToView()">➕ Ajouter à la Grille</button>
+                            <button class="btn btn-sm" onclick="clearMultiSignal()">🗑️ Effacer Tout</button>
+                            <button class="btn btn-sm" onclick="syncSignals(event)">🔄 Synchroniser</button>
+                        </div>
+                        <div class="multi-signal-grid" id="multiSignalGrid">
+                            <!-- Signals will be added dynamically -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Text Viewer -->
+                <div class="viewer-section" id="textViewer" style="display: none;">
+                    <div class="text-controls">
+                        <div class="control-group">
+                            <button class="btn btn-sm" onclick="searchText()">🔍 Rechercher</button>
+                            <input type="text" id="searchInput" placeholder="Rechercher dans le texte...">
+                        </div>
+                        <div class="control-group">
+                            <button class="btn btn-sm" onclick="printText()">🖨️ Imprimer</button>
+                        </div>
+                    </div>
+                    <div class="text-container">
+                        <pre id="textContent">{{ text_content }}</pre>
+                    </div>
+                </div>
+
+                <!-- Welcome Screen -->
+                <div class="viewer-section" id="welcomeScreen">
+                    <div class="welcome-content">
+                        <div class="welcome-icon">📊</div>
+                        <h2>Visualiseur de Données Médicales</h2>
+                        <p>Sélectionnez un fichier dans l'historique pour commencer la visualisation</p>
+                        <div class="file-types">
+                            <div class="file-type-card" onclick="showFileType('dicom')">
+                                <div class="type-icon">🩻</div>
+                                <h3>Images DICOM</h3>
+                                <p>Visualisation et analyse d'images médicales</p>
+                            </div>
+                            <div class="file-type-card" onclick="showFileType('signal')">
+                                <div class="type-icon">📈</div>
+                                <h3>Signaux</h3>
+                                <p>ECG, EEG et autres signaux biomédicaux</p>
+                            </div>
+                            <div class="file-type-card" onclick="showFileType('text')">
+                                <div class="type-icon">📄</div>
+                                <h3>Documents</h3>
+                                <p>Rapports et documents médicaux</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <script src="{% static 'js/data_viewer.js' %}"></script>
+</body>
+</html>
